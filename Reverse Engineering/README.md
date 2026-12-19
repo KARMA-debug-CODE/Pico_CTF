@@ -5,5 +5,5 @@ Write-ups for reverse-engineering challenges.
 ## Challenges
 
 1. [Secure Password Database](./Secure%20Password%20Database/README.md)
-2. Chronohack
+2. [Chronohack](https://github.com/KARMA-debug-CODE/Pico_CTF/blob/main/Reverse%20Engineering/chrono%20hack/README.md)
 
