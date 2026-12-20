@@ -45,14 +45,10 @@ We divided the investigation into two main parts:
 
 We used JADX as our primary Android reverse-engineering tool.
 
----
-
 # 2. Understanding Android APK Reverse Engineering
 
 Before beginning the investigation, it is important to understand what an APK contains.
-
 An APK (Android Package Kit) is the installation package used to distribute Android applications.
-
 It is essentially an archive containing different application components.
 
 Important components include:
@@ -67,15 +63,12 @@ Important components include:
 | `lib/` | Native libraries, when present |
 
 The original Java or Kotlin source code is not normally included in a distributed APK.
-
 Instead, Android applications contain compiled DEX bytecode.
-
 To understand the application, we need to decompile this bytecode into a more readable representation.
 
 ## Why JADX?
 
 JADX is a decompiler that reconstructs Java-like source code from Android DEX files.
-
 It allows us to inspect:
 
 - Application classes and methods.
@@ -86,10 +79,7 @@ It allows us to inspect:
 - Data processing operations.
 
 Rather than manually examining Dalvik instructions, we can inspect reconstructed Java-like code.
-
 For this reason, JADX was selected as the primary tool for this challenge.
-
----
 
 # 3. Setting Up the Environment
 
@@ -98,20 +88,17 @@ The investigation was performed using Kali Linux.
 ## 3.1 Installing JADX
 
 We installed JADX using:
-
 ```bash
 sudo apt update
 sudo apt install jadx -y
 ```
 
 After installation, we checked the version:
-
 ```bash
 jadx --version
 ```
 
 Output:
-
 ```text
 1.5.7
 ```
@@ -144,7 +131,6 @@ Explanation:
 - `picobank.apk`: original Android application.
 
 After decompilation, we obtained the application's reconstructed source code and resources.
-
 The important files included:
 
 ```text
@@ -166,16 +152,13 @@ PicoBank/
 
 These files became the main focus of our investigation.
 
----
+
 
 # 4. Discovering the Hardcoded OTP
 
 Our first objective was to investigate the application's authentication mechanism.
-
 We knew that the application required an OTP (One-Time Password).
-
 An OTP is a verification code used to confirm a user's identity during an authentication process.
-
 Instead of manually examining every resource file, we searched for the resource identifier `otp_value`.
 
 Command:
@@ -197,7 +180,6 @@ grep -Rni "otp_value" ~/PicoBank/resources
 /home/karma/PicoBank/resources/res/values/strings.xml:158:
 <string name="otp_value">9673</string>
 ```
-
 We also found the corresponding resource declaration in `public.xml`:
 
 ```xml
@@ -206,7 +188,6 @@ We also found the corresponding resource declaration in `public.xml`:
     name="otp_value"
     id="0x7f0f009b" />
 ```
-
 The important discovery was inside `strings.xml`:
 
 ```xml
@@ -226,17 +207,12 @@ This revealed that the application stored the OTP directly inside its resources.
 An Android APK can be extracted and decompiled.
 
 Consequently, storing sensitive authentication values directly inside application resources exposes them to anyone who can inspect the APK.
-
 This is an example of sensitive information exposure through hardcoded application resources.
-
----
 
 # 5. Investigating OTP.java
 
 Finding the OTP was only the beginning.
-
 We needed to understand how the application processed the submitted code.
-
 Inside the decompiled source directory, we found:
 
 ```text
@@ -302,7 +278,6 @@ This code executes when the user presses the OTP submission button.
 The application reads the four input fields and concatenates their contents.
 
 For example:
-
 ```text
 9 + 6 + 7 + 3 = 9673
 ```
@@ -324,7 +299,6 @@ The most important method in `OTP.java` was:
 ```java
 private void verifyOtp(String otp)
 ```
-
 Inside this method, we discovered:
 
 ```java
@@ -338,7 +312,6 @@ However, the path was visible:
 ```text
 /verify-otp
 ```
-
 This suggested that the application communicated with a backend endpoint responsible for OTP verification.
 
 ## 6.1 Local OTP Validation
@@ -398,8 +371,6 @@ The local check starts the main activity when the OTP matches, but the method al
 
 Therefore, local authentication and backend verification are separate operations.
 
----
-
 # 7. Understanding the Backend Request
 
 Further down in `verifyOtp()`, we discovered:
@@ -418,7 +389,6 @@ try {
 ```
 
 This code creates a JSON object containing the submitted OTP.
-
 The resulting JSON structure is:
 
 ```json
@@ -473,8 +443,6 @@ this.requestQueue.add(jsonObjectRequest);
 ```
 
 This is how the application communicates with its backend.
-
----
 
 # 8. Understanding the Backend Response
 
@@ -551,11 +519,8 @@ intent2.putExtra("hint", hint);
 ```
 
 The application passes the backend values to `MainActivity` through Android Intent extras.
-
 This was a major discovery.
-
 It indicated that the backend could return one portion of the flag while another portion remained hidden inside the application.
-
 We therefore had two investigation paths:
 
 1. Investigate the backend verification endpoint.
@@ -568,7 +533,6 @@ We therefore had two investigation paths:
 ## 9.1 Identifying the Verification Endpoint
 
 The original Java source contained:
-
 ```java
 String endpoint = "your server url/verify-otp";
 ```
@@ -586,13 +550,11 @@ xebec.cylabacademy.net
 ```
 
 The successful request used port `17887`.
-
 Therefore, the endpoint was:
 
 ```text
 http://xebec.cylabacademy.net:17887/verify-otp
 ```
-
 The port was obtained from the active challenge instance, not from the Java source.
 
 ## 9.2 Reproducing the Application Request with curl
@@ -617,25 +579,20 @@ curl -X POST \
 ### Understanding Each Option
 
 **`-X POST`**
-
 Specifies that the HTTP request should use the POST method.
 
 **`-H`**
 
 Adds an HTTP request header.
-
 We specified:
 
 ```text
 Content-Type: application/json
 ```
-
 This tells the server that the request body contains JSON.
 
 **`-d`**
-
 Provides the data to send to the server.
-
 Our request body was:
 
 ```json
@@ -666,9 +623,7 @@ The response contained four important fields.
 ```json
 "success": true
 ```
-
 This indicated that the backend accepted the submitted OTP.
-
 **message**
 
 ```json
@@ -690,7 +645,6 @@ This field contained the second portion of the hidden flag.
 ```json
 "hint": "The other part of the flag is hidden in the app"
 ```
-
 This informed us that another portion of the flag was stored inside the Android application.
 
 ## 9.4 Recovering the Second Flag Fragment
@@ -702,9 +656,7 @@ s3cur3d_m0b1l3_l0g1n_2e890810}
 ```
 
 This was not guessed or manually constructed. It was returned by the backend following successful OTP verification.
-
 At this point, we had recovered one portion of the flag from the backend.
-
 The server's hint directed us back to the Android application's internal data.
 
 ---
@@ -712,13 +664,11 @@ The server's hint directed us back to the Android application's internal data.
 # 10. Investigating MainActivity.java
 
 We returned to the decompiled source code.
-
 The relevant file was:
 
 ```text
 sources/com/example/picobank/MainActivity.java
 ```
-
 We searched for transaction-related information:
 
 ```bash
@@ -726,7 +676,6 @@ grep -Rni "transaction" ~/PicoBank/sources
 ```
 
 This revealed that the application maintained a transaction list.
-
 We then inspected the transaction initialization code:
 
 ```bash
@@ -747,9 +696,7 @@ this.transactionList.add(
     )
 );
 ```
-
 Another transaction contained:
-
 ```java
 this.transactionList.add(
     new Transaction(
@@ -773,11 +720,8 @@ new Transaction(
     true
 );
 ```
-
 At first glance, these values looked like ordinary transaction amounts.
-
 However, they were suspicious because they consisted exclusively of binary digits.
-
 This suggested that the transaction amounts might represent encoded information instead of actual monetary values.
 
 ---
@@ -785,14 +729,12 @@ This suggested that the transaction amounts might represent encoded information 
 # 11. Understanding Binary-to-ASCII Encoding
 
 To understand the hidden data, we need to understand binary representation.
-
 Binary is a base-2 number system that uses only:
 
 - 0
 - 1
 
 ASCII is a character encoding standard that assigns numerical values to characters.
-
 For example:
 
 | Character | Decimal ASCII | Binary |
@@ -811,37 +753,28 @@ Consider:
 ```text
 1110000
 ```
-
 Converting it to decimal gives:
 
 ```text
 1110000 (binary) = 112 (decimal)
 ```
-
 ASCII character 112 represents:
 
 ```text
 p
 ```
-
 Therefore, a sequence of binary numbers can represent readable text.
-
 We suspected that the transaction amounts contained an ASCII-encoded message.
-
----
 
 # 12. Extracting and Decoding the Transactions with Python
 
 Instead of manually converting every transaction, we automated the process using Python.
-
 ## 12.1 Creating the Script
 
 We created a file:
-
 ```bash
 nano decode.py
 ```
-
 The script:
 
 ```python
@@ -865,7 +798,6 @@ for value in values:
 print("Transactions:", len(values))
 print("Decoded text:", decoded)
 ```
-
 ## 12.2 Understanding the Python Code
 
 ### Step 1: Importing regular expressions
@@ -881,7 +813,6 @@ The `re` module allows us to search text using patterns.
 ```python
 path = "sources/com/example/picobank/MainActivity.java"
 ```
-
 This identifies the Java file containing our transaction data.
 
 ### Step 3: Reading the file
@@ -943,7 +874,6 @@ academy{1_l13d_4b0ut_b31ng_
 ```
 
 This was the first portion of the hidden message.
-
 The transaction amounts represented individual characters encoded in binary.
 
 ---
@@ -989,7 +919,6 @@ The OTP was stored directly inside an Android resource:
 ```xml
 <string name="otp_value">9673</string>
 ```
-
 Since APK resources can be extracted and inspected, storing authentication secrets in this manner exposes them to reverse engineering.
 
 ## 14.2 Client-Side Authentication
@@ -1007,7 +936,6 @@ Authentication decisions should be enforced by a properly secured backend.
 ## 14.3 Backend Communication
 
 The application used Volley to send a JSON POST request to its verification endpoint.
-
 By examining the source code, we identified:
 
 - The HTTP method.
@@ -1020,7 +948,6 @@ We reproduced the relevant request with curl and inspected the server response.
 ## 14.4 Information Hidden in Ordinary Application Data
 
 The transaction amounts appeared to represent financial information.
-
 However, their binary representation revealed a hidden message.
 
 This demonstrated why reverse engineers should investigate suspicious application data instead of assuming every field serves only its apparent purpose.
@@ -1028,13 +955,10 @@ This demonstrated why reverse engineers should investigate suspicious applicatio
 ## 14.5 Distributed Flag Storage
 
 The challenge distributed the flag across two different locations:
-
 - The Android application's transaction data.
 - The backend verification response.
 
 Recovering the complete flag required investigating both components.
-
----
 
 # 15. Tools Used
 
@@ -1052,22 +976,14 @@ Recovering the complete flag required investigating both components.
 # 16. Conclusion
 
 The Pico Bank challenge demonstrated how static Android analysis can expose sensitive information and reveal weaknesses in an application's authentication implementation.
-
 We began by obtaining the APK and decompiling it with JADX.
-
 We then inspected the Android resources and discovered a hardcoded OTP.
-
 By investigating the `OTP.java` class, we understood how the application collected the OTP, validated it locally, and communicated with its backend using a JSON POST request.
 
 We reproduced the backend request using curl and recovered the second portion of the hidden flag.
-
 Finally, we investigated `MainActivity.java`, identified suspicious binary values inside the transaction data, and wrote a Python script to convert those values into ASCII characters.
 
 Combining the recovered information gave us a reconstructed flag.
 
 **The central lesson:** Effective mobile reverse engineering requires understanding application resources, source-code logic, data representation, and communication with external services. Seemingly ordinary application data can contain information that is easy to overlook.
 
----
-
-**Challenge:** Pico Bank  
-**Status:** Investigation completed; final flag format requires platform verification.
