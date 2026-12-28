@@ -425,15 +425,6 @@ Finally, it prints the flag.
 ```text
 SuperSecure
 ```
-
-### Flag
-
-```text
-[INSERT THE ACTUAL FLAG HERE]
-```
-
----
-
 ## 9. What I Learned from This Challenge
 
 This challenge helped me understand several important concepts in reverse engineering.
